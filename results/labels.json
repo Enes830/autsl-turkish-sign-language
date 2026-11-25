@@ -1,0 +1,122 @@
+[
+  {
+    "id": 0,
+    "autsl_id": 173,
+    "tr": "selam",
+    "en": "hi"
+  },
+  {
+    "id": 1,
+    "autsl_id": 196,
+    "tr": "tesekkur",
+    "en": "thanks"
+  },
+  {
+    "id": 2,
+    "autsl_id": 65,
+    "tr": "evet",
+    "en": "yes"
+  },
+  {
+    "id": 3,
+    "autsl_id": 86,
+    "tr": "hayir",
+    "en": "no"
+  },
+  {
+    "id": 4,
+    "autsl_id": 186,
+    "tr": "tamam",
+    "en": "okay"
+  },
+  {
+    "id": 5,
+    "autsl_id": 151,
+    "tr": "ozur_dilemek",
+    "en": "apologize"
+  },
+  {
+    "id": 6,
+    "autsl_id": 211,
+    "tr": "yardim",
+    "en": "help"
+  },
+  {
+    "id": 7,
+    "autsl_id": 14,
+    "tr": "anne",
+    "en": "mother"
+  },
+  {
+    "id": 8,
+    "autsl_id": 20,
+    "tr": "baba",
+    "en": "father"
+  },
+  {
+    "id": 9,
+    "autsl_id": 8,
+    "tr": "aile",
+    "en": "family"
+  },
+  {
+    "id": 10,
+    "autsl_id": 15,
+    "tr": "arkadas",
+    "en": "friend"
+  },
+  {
+    "id": 11,
+    "autsl_id": 144,
+    "tr": "okul",
+    "en": "school"
+  },
+  {
+    "id": 12,
+    "autsl_id": 64,
+    "tr": "ev",
+    "en": "house"
+  },
+  {
+    "id": 13,
+    "autsl_id": 52,
+    "tr": "doktor",
+    "en": "doctor"
+  },
+  {
+    "id": 14,
+    "autsl_id": 114,
+    "tr": "kitap",
+    "en": "book"
+  },
+  {
+    "id": 15,
+    "autsl_id": 193,
+    "tr": "telefon",
+    "en": "telephone"
+  },
+  {
+    "id": 16,
+    "autsl_id": 217,
+    "tr": "yemek",
+    "en": "eat"
+  },
+  {
+    "id": 17,
+    "autsl_id": 38,
+    "tr": "cay",
+    "en": "tea"
+  },
+  {
+    "id": 18,
+    "autsl_id": 179,
+    "tr": "sevmek",
+    "en": "love"
+  },
+  {
+    "id": 19,
+    "autsl_id": 100,
+    "tr": "iyi",
+    "en": "good"
+  }
+]
