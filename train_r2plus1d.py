@@ -27,7 +27,8 @@ val_X = np.load("/content/autsl_cache/val_X.npy", mmap_mode="r")
 val_y = np.load("/content/autsl_cache/val_y.npy")
 test_X = np.load("/content/autsl_cache/test_X.npy", mmap_mode="r")
 test_y = np.load("/content/autsl_cache/test_y.npy")
-print(f"Loaded datasets: train={train_X.shape}, val={val_X.shape}, test={test_X.shape}", flush=True)
+NUM_CLASSES = int(max(train_y.max(), val_y.max(), test_y.max())) + 1
+print(f"Loaded datasets: train={train_X.shape}, val={val_X.shape}, test={test_X.shape}, num_classes={NUM_CLASSES}", flush=True)
 
 K_MEAN = torch.tensor([0.43216, 0.394666, 0.37645], device=device).view(1, 3, 1, 1, 1)
 K_STD = torch.tensor([0.22803, 0.22145, 0.216989], device=device).view(1, 3, 1, 1, 1)
@@ -63,7 +64,7 @@ def prep_batch(xb, augment=False):
 
 
 model = r2plus1d_18(weights=R2Plus1D_18_Weights.DEFAULT)
-model.fc = nn.Sequential(nn.Dropout(0.5), nn.Linear(model.fc.in_features, 20))
+model.fc = nn.Sequential(nn.Dropout(0.5), nn.Linear(model.fc.in_features, NUM_CLASSES))
 model = model.to(device)
 
 backbone_params = [p for n, p in model.named_parameters() if not n.startswith("fc.")]

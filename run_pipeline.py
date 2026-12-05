@@ -67,11 +67,13 @@ SELECTED_CLASSES = [
     179,  # sevmek
     100,  # iyi
 ]
+NUM_CLASSES = len(SELECTED_CLASSES)
 orig2new = {c: i for i, c in enumerate(SELECTED_CLASSES)}
+CACHE_DIR = f"/content/autsl_cache_{NUM_CLASSES}"
 
 os.makedirs("/content/autsl", exist_ok=True)
 os.makedirs("/content/autsl_sub", exist_ok=True)
-os.makedirs("/content/autsl_cache", exist_ok=True)
+os.makedirs(CACHE_DIR, exist_ok=True)
 os.makedirs("/content/results", exist_ok=True)
 
 # 1. Download metadata CSVs & AUTSL.zip
@@ -108,7 +110,7 @@ for split, csv_name in [("train", "train_labels.csv"), ("val", "validation_label
     for s in df["sample"]:
         wanted.add(f"AUTSL/{split}/{s}_color.mp4")
 
-if not os.path.exists("/content/autsl_cache/test_y.npy"):
+if not os.path.exists(f"{CACHE_DIR}/test_y.npy"):
     print(f"[2/6] Extracting {len(wanted)} videos...", flush=True)
     t0 = time.time()
     with zipfile.ZipFile(zip_path) as z:
@@ -158,18 +160,18 @@ if not os.path.exists("/content/autsl_cache/test_y.npy"):
             results = list(ex.map(read_video_frames, tasks))
         X = np.stack([r[0] for r in results], axis=0)
         y = np.array([r[1] for r in results], dtype=np.int64)
-        np.save(f"/content/autsl_cache/{split}_X.npy", X)
-        np.save(f"/content/autsl_cache/{split}_y.npy", y)
+        np.save(f"{CACHE_DIR}/{split}_X.npy", X)
+        np.save(f"{CACHE_DIR}/{split}_y.npy", y)
         print(f"  Cached {split}: X={X.shape} in {time.time()-t0:.1f}s", flush=True)
         del X, results
         gc.collect()
 
-train_X = np.load("/content/autsl_cache/train_X.npy", mmap_mode="r")
-train_y = np.load("/content/autsl_cache/train_y.npy")
-val_X = np.load("/content/autsl_cache/val_X.npy", mmap_mode="r")
-val_y = np.load("/content/autsl_cache/val_y.npy")
-test_X = np.load("/content/autsl_cache/test_X.npy", mmap_mode="r")
-test_y = np.load("/content/autsl_cache/test_y.npy")
+train_X = np.load(f"{CACHE_DIR}/train_X.npy", mmap_mode="r")
+train_y = np.load(f"{CACHE_DIR}/train_y.npy")
+val_X = np.load(f"{CACHE_DIR}/val_X.npy", mmap_mode="r")
+val_y = np.load(f"{CACHE_DIR}/val_y.npy")
+test_X = np.load(f"{CACHE_DIR}/test_X.npy", mmap_mode="r")
+test_y = np.load(f"{CACHE_DIR}/test_y.npy")
 
 
 def topk_acc(logits, targets, k=5):
@@ -223,7 +225,7 @@ torch.cuda.empty_cache()
 
 
 class BiLSTMAttn(nn.Module):
-    def __init__(self, in_dim=512, hidden=256, num_classes=20):
+    def __init__(self, in_dim=512, hidden=256, num_classes=NUM_CLASSES):
         super().__init__()
         self.proj = nn.Sequential(nn.Linear(in_dim, 256), nn.LayerNorm(256), nn.GELU(), nn.Dropout(0.3))
         self.lstm = nn.LSTM(256, hidden, num_layers=2, batch_first=True, bidirectional=True, dropout=0.3)
@@ -359,7 +361,7 @@ def prep_batch(xb, mean, std, augment=False):
 class FineTunedResNetBiLSTM(nn.Module):
     """Fair End-to-End 2D-CNN + BiLSTM: unfreezes ResNet18 layer3 & layer4."""
 
-    def __init__(self, num_classes=20):
+    def __init__(self, num_classes=NUM_CLASSES):
         super().__init__()
         res = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
         for name, param in res.named_parameters():
@@ -484,7 +486,7 @@ def train_end_to_end(name, model, backbone_params, head_params, mean, std, save_
 
 # 4. Model 2 (Fair End-to-End 2D+RNN): ResNet18 (Fine-Tuned layer3+4) + BiLSTM
 print("[4/6] Model 2: Fine-Tuned ResNet18 (layer3+4) + BiLSTM...", flush=True)
-m_ft2d = FineTunedResNetBiLSTM(num_classes=20)
+m_ft2d = FineTunedResNetBiLSTM(num_classes=NUM_CLASSES)
 res_ft2d, _ = train_end_to_end(
     "ResNet18 (FT) + BiLSTM",
     m_ft2d,
@@ -502,7 +504,7 @@ torch.cuda.empty_cache()
 # 5. Model 3 (Fair 3D-CNN Competitor): R3D-18 (Standard 3x3x3 3D-CNN)
 print("[5/6] Model 3: R3D-18 (Standard 3D-CNN, End-to-End)...", flush=True)
 m_r3d = r3d_18(weights=R3D_18_Weights.DEFAULT)
-m_r3d.fc = nn.Sequential(nn.Dropout(0.5), nn.Linear(m_r3d.fc.in_features, 20))
+m_r3d.fc = nn.Sequential(nn.Dropout(0.5), nn.Linear(m_r3d.fc.in_features, NUM_CLASSES))
 res_r3d, _ = train_end_to_end(
     "R3D-18 (Standard 3D)",
     m_r3d,
@@ -520,7 +522,7 @@ torch.cuda.empty_cache()
 # 6. Model 4 (Proposed): R(2+1)D-18 (Factorized 3D-CNN, End-to-End)
 print("[6/6] Model 4: R(2+1)D-18 (Factorized 3D-CNN, End-to-End)...", flush=True)
 m_r21d = r2plus1d_18(weights=R2Plus1D_18_Weights.DEFAULT)
-m_r21d.fc = nn.Sequential(nn.Dropout(0.5), nn.Linear(m_r21d.fc.in_features, 20))
+m_r21d.fc = nn.Sequential(nn.Dropout(0.5), nn.Linear(m_r21d.fc.in_features, NUM_CLASSES))
 res_r21d, preds_r21d = train_end_to_end(
     "R(2+1)D-18 (Factorized 3D)",
     m_r21d,
@@ -556,7 +558,7 @@ ax.set_xticks(x)
 ax.set_xticklabels(m_names, fontweight="bold", fontsize=9.5)
 ax.set_ylim(0, 112)
 ax.set_ylabel("Score (%)")
-ax.set_title("AUTSL (20 Turkish Signs) — Fair Signer-Independent Test Comparison", fontweight="bold", pad=12)
+ax.set_title(f"AUTSL ({NUM_CLASSES} Turkish Signs) — Fair Signer-Independent Test Comparison", fontweight="bold", pad=12)
 ax.legend(loc="upper left")
 plt.tight_layout()
 plt.savefig("/content/results/model_comparison.png", dpi=180)
@@ -586,8 +588,9 @@ plt.close()
 
 # Chart 3: Confusion Matrix
 cm = confusion_matrix(test_y, preds_r21d)
-fig, ax = plt.subplots(figsize=(11, 9), dpi=180)
-sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", xticklabels=class_names_tr, yticklabels=class_names_tr, ax=ax, cbar_kws={"label": "Count"})
+cm_size = max(11, min(28, NUM_CLASSES * 0.45))
+fig, ax = plt.subplots(figsize=(cm_size, cm_size * 0.85), dpi=180)
+sns.heatmap(cm, annot=(NUM_CLASSES <= 30), fmt="d", cmap="Blues", xticklabels=class_names_tr, yticklabels=class_names_tr, ax=ax, cbar_kws={"label": "Count"})
 ax.set_xlabel("Predicted Turkish Sign", fontweight="bold")
 ax.set_ylabel("True Turkish Sign", fontweight="bold")
 ax.set_title(f"R(2+1)D-18 Confusion Matrix on AUTSL Test Set (Top-1: {res_r21d['test_top1']*100:.1f}%)", fontweight="bold", pad=12)
@@ -600,7 +603,7 @@ plt.close()
 # Chart 4: Per-class F1 Bar Chart
 rep = classification_report(test_y, preds_r21d, target_names=class_names_tr, output_dict=True, zero_division=0)
 per_class_f1 = sorted([(c, rep[c]["f1-score"] * 100) for c in class_names_tr], key=lambda t: t[1])
-fig, ax = plt.subplots(figsize=(9, 6.5), dpi=180)
+fig, ax = plt.subplots(figsize=(9, max(6.5, NUM_CLASSES * 0.32)), dpi=180)
 labels_sorted = [t[0] for t in per_class_f1]
 vals_sorted = [t[1] for t in per_class_f1]
 colors = ["#ef4444" if v < 60 else "#f59e0b" if v < 80 else "#10b981" for v in vals_sorted]
@@ -609,14 +612,14 @@ for bar, v in zip(bars, vals_sorted):
     ax.text(min(v + 1.2, 102), bar.get_y() + bar.get_height() / 2, f"{v:.1f}%", va="center", fontsize=8.5, fontweight="bold")
 ax.set_xlim(0, 112)
 ax.set_xlabel("F1-Score (%)")
-ax.set_title("Per-Sign Test F1-Score — R(2+1)D-18 (20 Turkish Signs)", fontweight="bold", pad=12)
+ax.set_title(f"Per-Sign Test F1-Score — R(2+1)D-18 ({NUM_CLASSES} Turkish Signs)", fontweight="bold", pad=12)
 plt.tight_layout()
 plt.savefig("/content/results/per_class_f1.png", dpi=180)
 plt.close()
 
 summary = {
     "dataset": "AUTSL (Ankara University Turkish Sign Language)",
-    "num_classes": 20,
+    "num_classes": NUM_CLASSES,
     "splits": {"train": int(len(train_y)), "val": int(len(val_y)), "test": int(len(test_y))},
     "models": all_models,
     "per_class_f1": {c: round(rep[c]["f1-score"] * 100, 2) for c in class_names_tr},
