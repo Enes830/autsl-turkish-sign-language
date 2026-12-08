@@ -77,23 +77,26 @@ if not os.path.exists("/content/autsl_cache_226/test_y.npy"):
         for s in df["sample"]:
             wanted.add(f"AUTSL/{split}/{s}_color.mp4")
 
-    print(f"[1/2] Extracting & caching all {len(wanted)} videos (226 classes)...", flush=True)
-    with zipfile.ZipFile(zip_path) as z:
-        for name in z.namelist():
-            if name in wanted:
-                dst = os.path.join("/content/autsl_full", name)
-                if not os.path.exists(dst):
-                    z.extract(name, "/content/autsl_full")
+    print(f"[1/2] Extracting {len(wanted)} videos (using fast unzip if needed)...", flush=True)
+    existing_mp4s = 0
+    for root, _, files in os.walk("/content/autsl_full/AUTSL"):
+        existing_mp4s += sum(1 for f in files if f.endswith("_color.mp4"))
+    if existing_mp4s < len(wanted) - 50:
+        t_ex = time.time()
+        subprocess.run(["unzip", "-q", "-n", zip_path, "AUTSL/*/*_color.mp4", "-d", "/content/autsl_full"], check=True)
+        print(f"  Unzipped color videos in {time.time()-t_ex:.1f}s", flush=True)
+    else:
+        print(f"  Already extracted ({existing_mp4s} videos), skipping unzip.", flush=True)
 
     SEQ_LEN, IMG_SIZE = 16, 112
 
     def read_video_frames(item):
-        path, label = item
+        idx, path, label = item
         cap = cv2.VideoCapture(path)
         total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
         if total <= 0:
             cap.release()
-            return np.zeros((SEQ_LEN, IMG_SIZE, IMG_SIZE, 3), dtype=np.uint8), label
+            return idx, np.zeros((SEQ_LEN, IMG_SIZE, IMG_SIZE, 3), dtype=np.uint8), label
         idxs = np.linspace(0, max(total - 1, 0), SEQ_LEN, dtype=int)
         idx_set = set(idxs.tolist())
         frames, i = {}, 0
@@ -110,19 +113,35 @@ if not os.path.exists("/content/autsl_cache_226/test_y.npy"):
         for t, fi in enumerate(idxs):
             if fi in frames:
                 out[t] = frames[fi]
-        return out, label
+        return idx, out, label
 
     for split in ["train", "val", "test"]:
+        x_path = f"/content/autsl_cache_226/{split}_X.npy"
+        y_path = f"/content/autsl_cache_226/{split}_y.npy"
+        if os.path.exists(x_path) and os.path.exists(y_path):
+            print(f"  Split '{split}' already cached, skipping.", flush=True)
+            continue
         df = splits[split]
+        n = len(df)
+        t_sp = time.time()
+        print(f"  Caching '{split}' ({n} videos)...", flush=True)
+        X_mm = np.lib.format.open_memmap(x_path, mode="w+", dtype=np.uint8, shape=(n, SEQ_LEN, IMG_SIZE, IMG_SIZE, 3))
+        y_arr = np.zeros((n,), dtype=np.int64)
         tasks = [
-            (f"/content/autsl_full/AUTSL/{split}/{r['sample']}_color.mp4", int(r["class_id"]))
-            for _, r in df.iterrows()
+            (idx, f"/content/autsl_full/AUTSL/{split}/{r['sample']}_color.mp4", int(r["class_id"]))
+            for idx, (_, r) in enumerate(df.iterrows())
         ]
-        with ThreadPoolExecutor(max_workers=4) as ex:
-            results = list(ex.map(read_video_frames, tasks))
-        np.save(f"/content/autsl_cache_226/{split}_X.npy", np.stack([r[0] for r in results], axis=0))
-        np.save(f"/content/autsl_cache_226/{split}_y.npy", np.array([r[1] for r in results], dtype=np.int64))
-        del results
+        done = 0
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            for idx, frames_arr, lbl in ex.map(read_video_frames, tasks):
+                X_mm[idx] = frames_arr
+                y_arr[idx] = lbl
+                done += 1
+                if done % 2000 == 0 or done == n:
+                    print(f"    {split}: {done}/{n} ({done*100/n:.1f}%) — {time.time()-t_sp:.0f}s", flush=True)
+        X_mm.flush()
+        del X_mm
+        np.save(y_path, y_arr)
         gc.collect()
 else:
     print("[1/2] Using cached 226-class AUTSL .npy files.", flush=True)
